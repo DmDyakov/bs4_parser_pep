@@ -1,3 +1,5 @@
+"""Конфигурация аргументов командной строки и логирования."""
+
 import argparse
 import logging
 from logging.handlers import RotatingFileHandler
@@ -9,6 +11,7 @@ DT_FORMAT = '%d.%m.%Y %H:%M:%S'
 
 
 def configure_argument_parser(available_modes):
+    """Создаёт парсер аргументов командной строки."""
     parser = argparse.ArgumentParser(
         description='Парсер документации Python'
     )
@@ -33,6 +36,7 @@ def configure_argument_parser(available_modes):
 
 
 def configure_logging():
+    """Настраивает логирование в файл с ротацией и в терминал."""
     log_dir = BASE_DIR / 'logs'
     log_dir.mkdir(exist_ok=True)
     log_file = log_dir / 'parser.log'

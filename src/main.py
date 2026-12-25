@@ -1,3 +1,5 @@
+"""Парсер документации Python: режимы работы и точка входа."""
+
 import logging
 import re
 from collections import Counter
@@ -15,6 +17,7 @@ from utils import find_tag, get_response
 
 
 def whats_new(session):
+    """Собирает ссылки на статьи о нововведениях и их описание."""
     whats_new_url = urljoin(MAIN_DOC_URL, 'whatsnew/')
     response = get_response(session, whats_new_url)
     if response is None:
@@ -46,6 +49,7 @@ def whats_new(session):
 
 
 def latest_versions(session):
+    """Собирает ссылки, версии и статусы документации Python."""
     response = get_response(session, MAIN_DOC_URL)
     if response is None:
         return
@@ -74,6 +78,7 @@ def latest_versions(session):
 
 
 def download(session):
+    """Скачивает архив с документацией Python в директорию downloads."""
     downloads_url = urljoin(MAIN_DOC_URL, 'download.html')
     response = get_response(session, downloads_url)
     if response is None:
@@ -135,6 +140,7 @@ def get_pep_status(soup):
 
 
 def pep(session):
+    """Считает количество PEP в каждом статусе и сверяет статусы."""
     response = get_response(session, PEP_DOC_URL)
     if response is None:
         return
@@ -173,6 +179,7 @@ MODE_TO_FUNCTION = {
 
 
 def main():
+    """Точка входа: настраивает логи и запускает выбранный режим."""
     configure_logging()
     logging.info('Парсер запущен!')
     arg_parser = configure_argument_parser(MODE_TO_FUNCTION.keys())

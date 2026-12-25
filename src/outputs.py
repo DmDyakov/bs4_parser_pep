@@ -1,3 +1,5 @@
+"""Вывод результатов парсинга в терминал и в файл."""
+
 import csv
 import datetime as dt
 import logging
@@ -8,6 +10,7 @@ from constants import BASE_DIR, DATETIME_FORMAT
 
 
 def control_output(results, cli_args):
+    """Управляет способом вывода результатов."""
     output = cli_args.output
     if output == 'pretty':
         pretty_output(results)
@@ -18,11 +21,13 @@ def control_output(results, cli_args):
 
 
 def default_output(results):
+    """Выводит результаты в терминал построчно."""
     for row in results:
         print(*row)
 
 
 def pretty_output(results):
+    """Выводит результаты в виде таблицы PrettyTable."""
     table = PrettyTable()
     table.field_names = results[0]
     table.align = 'l'
@@ -31,6 +36,7 @@ def pretty_output(results):
 
 
 def file_output(results, cli_args):
+    """Сохраняет результаты в csv-файл в директории results."""
     results_dir = BASE_DIR / 'results'
     results_dir.mkdir(exist_ok=True)
     parser_mode = cli_args.mode
