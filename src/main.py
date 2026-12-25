@@ -80,10 +80,18 @@ def download(session):
         return
     soup = BeautifulSoup(response.text, features='lxml')
     main_tag = find_tag(soup, 'table', attrs={'class': 'docutils'})
-    pdf_a4_tag = main_tag.find(
+    archive_tag = main_tag.find(
         'a', attrs={'href': re.compile(r'pdf-a4\.zip$')}
     )
-    archive_url = urljoin(downloads_url, pdf_a4_tag['href'])
+    if archive_tag is None:
+        archive_tag = main_tag.find(
+            'a', attrs={'href': re.compile(r'[.]zip$')}
+        )
+    if archive_tag is None:
+        error_msg = 'Не найдена ссылка на архив документации'
+        logging.error(error_msg, stack_info=True)
+        raise ParserFindTagException(error_msg)
+    archive_url = urljoin(downloads_url, archive_tag['href'])
     filename = archive_url.split('/')[-1]
     downloads_dir = BASE_DIR / 'downloads'
     downloads_dir.mkdir(exist_ok=True)
