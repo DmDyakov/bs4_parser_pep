@@ -6,23 +6,29 @@ from collections import Counter
 from urllib.parse import urljoin
 
 import requests_cache
-from bs4 import BeautifulSoup
 from tqdm import tqdm
 
 from configs import configure_argument_parser, configure_logging
-from constants import BASE_DIR, EXPECTED_STATUS, MAIN_DOC_URL, PEP_DOC_URL
-from exceptions import ParserFindTagException
+from constants import (
+    BASE_DIR,
+    DOWNLOADS_DIR,
+    EXPECTED_STATUS,
+    MAIN_DOC_URL,
+    PEP_DOC_URL,
+)
+from exceptions import ParserFindTagException, ParserGetResponseException
 from outputs import control_output
-from utils import find_tag, get_response
+from utils import find_tag, get_soup
 
 
 def whats_new(session):
     """Собирает ссылки на статьи о нововведениях и их описание."""
     whats_new_url = urljoin(MAIN_DOC_URL, 'whatsnew/')
-    response = get_response(session, whats_new_url)
-    if response is None:
+    try:
+        soup = get_soup(session, whats_new_url)
+    except ParserGetResponseException as err:
+        logging.error(err)
         return
-    soup = BeautifulSoup(response.text, features='lxml')
     main_div = find_tag(
         soup, 'section', attrs={'id': 'what-s-new-in-python'}
     )
@@ -33,27 +39,34 @@ def whats_new(session):
         'li', attrs={'class': 'toctree-l1'}
     )
     results = [('Ссылка на статью', 'Заголовок', 'Редактор, автор')]
+    errors = []
     for section in tqdm(sections_by_python):
         version_a_tag = find_tag(section, 'a')
         href = version_a_tag['href']
         version_link = urljoin(whats_new_url, href)
-        response = get_response(session, version_link)
-        if response is None:
+        try:
+            soup = get_soup(session, version_link)
+        except ParserGetResponseException as err:
+            errors.append(f'{version_link}: {err}')
             continue
-        soup = BeautifulSoup(response.text, features='lxml')
         h1 = find_tag(soup, 'h1')
         dl = find_tag(soup, 'dl')
         dl_text = dl.text.replace('\n', ' ')
         results.append((version_link, h1.text, dl_text))
+    if errors:
+        logging.error(
+            'Не удалось загрузить страницы:\n' + '\n'.join(errors)
+        )
     return results
 
 
 def latest_versions(session):
     """Собирает ссылки, версии и статусы документации Python."""
-    response = get_response(session, MAIN_DOC_URL)
-    if response is None:
+    try:
+        soup = get_soup(session, MAIN_DOC_URL)
+    except ParserGetResponseException as err:
+        logging.error(err)
         return
-    soup = BeautifulSoup(response.text, features='lxml')
     sidebar = find_tag(
         soup, 'div', attrs={'class': 'sphinxsidebarwrapper'}
     )
@@ -63,7 +76,9 @@ def latest_versions(session):
             a_tags = ul.find_all('a')
             break
     else:
-        raise Exception('Не найден список c версиями Python')
+        raise ParserFindTagException(
+            'Не найден список с версиями Python'
+        )
     results = [('Ссылка на документацию', 'Версия', 'Статус')]
     pattern = r'Python (?P<version>\d\.\d+) \((?P<status>.*)\)'
     for a_tag in a_tags:
@@ -80,10 +95,11 @@ def latest_versions(session):
 def download(session):
     """Скачивает архив с документацией Python в директорию downloads."""
     downloads_url = urljoin(MAIN_DOC_URL, 'download.html')
-    response = get_response(session, downloads_url)
-    if response is None:
+    try:
+        soup = get_soup(session, downloads_url)
+    except ParserGetResponseException as err:
+        logging.error(err)
         return
-    soup = BeautifulSoup(response.text, features='lxml')
     main_tag = find_tag(soup, 'table', attrs={'class': 'docutils'})
     archive_tag = main_tag.find(
         'a', attrs={'href': re.compile(r'pdf-a4\.zip$')}
@@ -98,7 +114,7 @@ def download(session):
         raise ParserFindTagException(error_msg)
     archive_url = urljoin(downloads_url, archive_tag['href'])
     filename = archive_url.split('/')[-1]
-    downloads_dir = BASE_DIR / 'downloads'
+    downloads_dir = BASE_DIR / DOWNLOADS_DIR
     downloads_dir.mkdir(exist_ok=True)
     archive_path = downloads_dir / filename
     response = session.get(archive_url)
@@ -113,16 +129,23 @@ def get_pep_links(soup):
         soup, 'section', attrs={'id': 'index-by-category'}
     )
     pep_links = []
+    skipped = []
     for row in category_section.find_all('tr'):
         first_column = row.find('td')
         link_tag = row.find('a', attrs={'class': 'pep'})
+        if first_column is None and link_tag is None:
+            continue
         if first_column is None or link_tag is None:
+            row_text = row.get_text(' ', strip=True)
+            skipped.append(f'Пропущена строка таблицы: {row_text}')
             continue
         if 'pep-0000' in link_tag['href']:
             continue
         preview_status = first_column.text[1:]
         link = urljoin(PEP_DOC_URL, link_tag['href'])
         pep_links.append((link, preview_status))
+    if skipped:
+        logging.warning('\n'.join(skipped))
     return pep_links
 
 
@@ -135,25 +158,27 @@ def get_pep_status(soup):
             if dd_tag is not None:
                 return dd_tag.text.strip()
     error_msg = 'Не найден статус документа PEP'
-    logging.error(error_msg, stack_info=True)
     raise ParserFindTagException(error_msg)
 
 
 def pep(session):
     """Считает количество PEP в каждом статусе и сверяет статусы."""
-    response = get_response(session, PEP_DOC_URL)
-    if response is None:
+    try:
+        soup = get_soup(session, PEP_DOC_URL)
+    except ParserGetResponseException as err:
+        logging.error(err)
         return
-    soup = BeautifulSoup(response.text, features='lxml')
     pep_links = get_pep_links(soup)
     statuses = Counter()
     mismatched = []
+    errors = []
     for link, preview_status in tqdm(pep_links):
-        response = get_response(session, link)
-        if response is None:
+        try:
+            soup = get_soup(session, link)
+            status = get_pep_status(soup)
+        except (ParserFindTagException, ParserGetResponseException) as err:
+            errors.append(f'{link}: {err}')
             continue
-        soup = BeautifulSoup(response.text, features='lxml')
-        status = get_pep_status(soup)
         expected_statuses = EXPECTED_STATUS.get(preview_status, ())
         if status not in expected_statuses:
             mismatched.append(
@@ -162,6 +187,8 @@ def pep(session):
                 f'Ожидаемые статусы: {list(expected_statuses)}'
             )
         statuses[status] += 1
+    if errors:
+        logging.error('Ошибки при обработке PEP:\n' + '\n'.join(errors))
     if mismatched:
         logging.info('Несовпадающие статусы:\n' + '\n'.join(mismatched))
     results = [('Статус', 'Количество')]
@@ -180,18 +207,21 @@ MODE_TO_FUNCTION = {
 
 def main():
     """Точка входа: настраивает логи и запускает выбранный режим."""
-    configure_logging()
-    logging.info('Парсер запущен!')
-    arg_parser = configure_argument_parser(MODE_TO_FUNCTION.keys())
-    args = arg_parser.parse_args()
-    logging.info(f'Аргументы командной строки: {args}')
-    session = requests_cache.CachedSession()
-    if args.clear_cache:
-        session.cache.clear()
-    parser_mode = args.mode
-    results = MODE_TO_FUNCTION[parser_mode](session)
-    if results is not None:
-        control_output(results, args)
+    try:
+        configure_logging()
+        logging.info('Парсер запущен!')
+        arg_parser = configure_argument_parser(MODE_TO_FUNCTION.keys())
+        args = arg_parser.parse_args()
+        logging.info(f'Аргументы командной строки: {args}')
+        session = requests_cache.CachedSession()
+        if args.clear_cache:
+            session.cache.clear()
+        parser_mode = args.mode
+        results = MODE_TO_FUNCTION[parser_mode](session)
+        if results is not None:
+            control_output(results, args)
+    except Exception as err:
+        logging.exception(f'Возникла ошибка при работе парсера: {err}')
     logging.info('Парсер завершил работу.')
 
 
