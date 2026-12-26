@@ -6,27 +6,28 @@ import logging
 
 from prettytable import PrettyTable
 
-from constants import BASE_DIR, DATETIME_FORMAT
+from constants import (
+    BASE_DIR,
+    DATETIME_FORMAT,
+    FILE_OUTPUT,
+    PRETTY_OUTPUT,
+    RESULTS_DIR,
+)
 
 
 def control_output(results, cli_args):
     """Управляет способом вывода результатов."""
-    output = cli_args.output
-    if output == 'pretty':
-        pretty_output(results)
-    elif output == 'file':
-        file_output(results, cli_args)
-    else:
-        default_output(results)
+    output_handler = OUTPUT_HANDLERS.get(cli_args.output, default_output)
+    output_handler(results, cli_args)
 
 
-def default_output(results):
+def default_output(results, cli_args):
     """Выводит результаты в терминал построчно."""
     for row in results:
         print(*row)
 
 
-def pretty_output(results):
+def pretty_output(results, cli_args):
     """Выводит результаты в виде таблицы PrettyTable."""
     table = PrettyTable()
     table.field_names = results[0]
@@ -37,7 +38,7 @@ def pretty_output(results):
 
 def file_output(results, cli_args):
     """Сохраняет результаты в csv-файл в директории results."""
-    results_dir = BASE_DIR / 'results'
+    results_dir = BASE_DIR / RESULTS_DIR
     results_dir.mkdir(exist_ok=True)
     parser_mode = cli_args.mode
     now = dt.datetime.now()
@@ -48,3 +49,9 @@ def file_output(results, cli_args):
         writer = csv.writer(f, dialect='unix')
         writer.writerows(results)
     logging.info(f'Файл с результатами был сохранён: {file_path}')
+
+
+OUTPUT_HANDLERS = {
+    PRETTY_OUTPUT: pretty_output,
+    FILE_OUTPUT: file_output,
+}
