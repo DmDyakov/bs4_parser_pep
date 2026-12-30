@@ -18,10 +18,10 @@ def get_response(session, url, encoding='utf-8'):
         ) from err
 
 
-def get_soup(session, url, encoding='utf-8'):
+def get_soup(session, url, encoding='utf-8', parser='lxml'):
     """Загружает страницу и возвращает разобранное DOM-дерево."""
     response = get_response(session, url, encoding)
-    return BeautifulSoup(response.text, features='lxml')
+    return BeautifulSoup(response.text, features=parser)
 
 
 def find_tag(soup, tag, attrs=None):
