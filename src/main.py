@@ -24,11 +24,7 @@ from utils import find_tag, get_soup
 def whats_new(session):
     """Собирает ссылки на статьи о нововведениях и их описание."""
     whats_new_url = urljoin(MAIN_DOC_URL, 'whatsnew/')
-    try:
-        soup = get_soup(session, whats_new_url)
-    except ParserGetResponseException as err:
-        logging.error(err)
-        return
+    soup = get_soup(session, whats_new_url)
     main_div = find_tag(
         soup, 'section', attrs={'id': 'what-s-new-in-python'}
     )
@@ -62,11 +58,7 @@ def whats_new(session):
 
 def latest_versions(session):
     """Собирает ссылки, версии и статусы документации Python."""
-    try:
-        soup = get_soup(session, MAIN_DOC_URL)
-    except ParserGetResponseException as err:
-        logging.error(err)
-        return
+    soup = get_soup(session, MAIN_DOC_URL)
     sidebar = find_tag(
         soup, 'div', attrs={'class': 'sphinxsidebarwrapper'}
     )
@@ -95,11 +87,7 @@ def latest_versions(session):
 def download(session):
     """Скачивает архив с документацией Python в директорию downloads."""
     downloads_url = urljoin(MAIN_DOC_URL, 'download.html')
-    try:
-        soup = get_soup(session, downloads_url)
-    except ParserGetResponseException as err:
-        logging.error(err)
-        return
+    soup = get_soup(session, downloads_url)
     main_tag = find_tag(soup, 'table', attrs={'class': 'docutils'})
     archive_tag = main_tag.find(
         'a', attrs={'href': re.compile(r'pdf-a4\.zip$')}
@@ -110,7 +98,6 @@ def download(session):
         )
     if archive_tag is None:
         error_msg = 'Не найдена ссылка на архив документации'
-        logging.error(error_msg, stack_info=True)
         raise ParserFindTagException(error_msg)
     archive_url = urljoin(downloads_url, archive_tag['href'])
     filename = archive_url.split('/')[-1]
@@ -133,8 +120,6 @@ def get_pep_links(soup):
     for row in category_section.find_all('tr'):
         first_column = row.find('td')
         link_tag = row.find('a', attrs={'class': 'pep'})
-        if first_column is None and link_tag is None:
-            continue
         if first_column is None or link_tag is None:
             row_text = row.get_text(' ', strip=True)
             skipped.append(f'Пропущена строка таблицы: {row_text}')
@@ -163,11 +148,7 @@ def get_pep_status(soup):
 
 def pep(session):
     """Считает количество PEP в каждом статусе и сверяет статусы."""
-    try:
-        soup = get_soup(session, PEP_DOC_URL)
-    except ParserGetResponseException as err:
-        logging.error(err)
-        return
+    soup = get_soup(session, PEP_DOC_URL)
     pep_links = get_pep_links(soup)
     statuses = Counter()
     mismatched = []
